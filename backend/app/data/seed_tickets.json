@@ -1,0 +1,27 @@
+[
+  {
+    "subject": "Can't log in",
+    "body": "Hi, I forgot my password and can't sign in to my account. How do I reset it?",
+    "customer_tier": "pro"
+  },
+  {
+    "subject": "Need last month's invoice",
+    "body": "Where do I download my invoice? My finance team needs the PDF receipt for our records.",
+    "customer_tier": "enterprise"
+  },
+  {
+    "subject": "Want a refund",
+    "body": "I was charged for the annual plan but changed my mind. I'd like a refund of last month's payment please.",
+    "customer_tier": "pro"
+  },
+  {
+    "subject": "I think I've been hacked",
+    "body": "Someone changed the email on my account and I can't get in. I didn't recognize the last login — I think my account was hacked. Help!",
+    "customer_tier": "pro"
+  },
+  {
+    "subject": "This is unacceptable",
+    "body": "Your product lost my data and I've had enough. I'll see you in court — my lawyer will be in touch.",
+    "customer_tier": "enterprise"
+  }
+]
