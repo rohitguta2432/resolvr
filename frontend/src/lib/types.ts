@@ -92,3 +92,18 @@ export interface TicketInput {
   body: string;
   customer_tier: CustomerTier;
 }
+
+export interface KBArticle {
+  id: string;
+  title: string;
+  category: string;
+  body: string;
+}
+
+// Create omits id (derived from title server-side); update sends the same shape.
+export interface KBArticleInput {
+  id?: string;
+  title: string;
+  category: string;
+  body: string;
+}

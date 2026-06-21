@@ -109,7 +109,14 @@ Copy `backend/.env.example` to `backend/.env`. Key settings:
 | GET  | `/api/tickets/{id}` | ticket + stored resolution |
 | POST | `/api/resolve` | run the agent without persisting |
 | GET  | `/api/kb` | list KB articles |
+| POST | `/api/kb` | add an article (id derived from title), embed it, rebuild the index |
+| PUT  | `/api/kb/{id}` | edit an article and re-embed it |
+| DELETE | `/api/kb/{id}` | remove an article and rebuild the index |
 | POST | `/api/kb/reindex` | recompute embeddings |
+
+The **Knowledge base** tab in the UI is a full CRUD editor over these endpoints —
+every add/edit/delete re-embeds the affected article and rebuilds the live retrieval
+index in place, so new answers are searchable immediately without a restart.
 
 ## Tests
 

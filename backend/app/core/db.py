@@ -83,6 +83,19 @@ def kb_count(conn: sqlite3.Connection) -> int:
     return conn.execute("SELECT COUNT(*) FROM kb_articles").fetchone()[0]
 
 
+def get_kb_article(conn: sqlite3.Connection, article_id: str) -> Optional[dict[str, Any]]:
+    row = conn.execute(
+        "SELECT id, title, category, body FROM kb_articles WHERE id = ?", (article_id,)
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def delete_kb_article(conn: sqlite3.Connection, article_id: str) -> bool:
+    cur = conn.execute("DELETE FROM kb_articles WHERE id = ?", (article_id,))
+    conn.commit()
+    return cur.rowcount > 0
+
+
 def list_kb(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     rows = conn.execute("SELECT id, title, category, body FROM kb_articles ORDER BY id").fetchall()
     return [dict(r) for r in rows]
