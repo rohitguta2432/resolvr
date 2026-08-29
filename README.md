@@ -135,3 +135,11 @@ cd backend && ./.venv/bin/python -m pytest
 
 Built by [Rohit Raj](https://rohitraj.tech). One of a series of autonomous agents aimed at
 billion-dollar markets — see [rohitraj.tech/agents](https://rohitraj.tech/agents).
+
+---
+
+### 🤝 Work with me
+
+I'm an **AI Consultant · Forward Deployed Engineer** — I embed with teams and ship AI to production: agents, MCP integrations, and LLM features, with evals proving they work.
+
+**→ [rohitraj.tech/en/hire](https://rohitraj.tech/en/hire)**
