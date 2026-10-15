@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import HealthBadge from "./components/HealthBadge";
 import Inbox from "./components/Inbox";
+import KBManager from "./components/KBManager";
 import NewTicket from "./components/NewTicket";
 import ResolutionView from "./components/ResolutionView";
 import { api } from "./lib/api";
 import type { InboxItem, Resolution, StoredResolution } from "./lib/types";
+
+type Tab = "resolve" | "kb";
 
 function storedToResolution(s: StoredResolution): Resolution {
   return {
@@ -30,6 +33,7 @@ export default function App() {
   const [inbox, setInbox] = useState<InboxItem[]>([]);
   const [current, setCurrent] = useState<Resolution | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("resolve");
 
   const refreshInbox = useCallback(() => {
     api.inbox().then(setInbox).catch(() => {});
@@ -68,27 +72,48 @@ export default function App() {
             <p className="text-xs text-slate-500">Autonomous support resolution · local Ollama + cloud fallback</p>
           </div>
         </div>
-        <HealthBadge />
+        <div className="flex items-center gap-3">
+          <nav className="flex rounded-lg border border-slate-800 bg-slate-900/60 p-0.5 text-xs">
+            {(["resolve", "kb"] as Tab[]).map((t) => (
+              <button
+                key={t}
+                onClick={() => setTab(t)}
+                className={`rounded-md px-3 py-1.5 font-medium transition ${
+                  tab === t ? "bg-indigo-500 text-white" : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                {t === "resolve" ? "Resolve" : "Knowledge base"}
+              </button>
+            ))}
+          </nav>
+          <HealthBadge />
+        </div>
       </header>
 
-      {/* Layout: inbox sidebar + main */}
-      <div className="grid gap-5 lg:grid-cols-[300px_1fr]">
-        <div className="h-[600px] lg:h-auto">
-          <Inbox items={inbox} activeId={activeId} onSelect={onSelect} />
-        </div>
+      {tab === "resolve" ? (
+        /* Layout: inbox sidebar + main */
+        <div className="grid gap-5 lg:grid-cols-[300px_1fr]">
+          <div className="h-[600px] lg:h-auto">
+            <Inbox items={inbox} activeId={activeId} onSelect={onSelect} />
+          </div>
 
-        <div className="grid gap-5 lg:grid-cols-2">
-          <NewTicket onResolved={onResolved} />
-          {current ? (
-            <ResolutionView res={current} />
-          ) : (
-            <section className="flex items-center justify-center rounded-2xl border border-dashed border-slate-800 bg-slate-900/30 p-8 text-center text-sm text-slate-500">
-              Submit a ticket and the agent's resolution appears here — classification, grounded reply,
-              decision, and the backend that produced it.
-            </section>
-          )}
+          <div className="grid gap-5 lg:grid-cols-2">
+            <NewTicket onResolved={onResolved} />
+            {current ? (
+              <ResolutionView res={current} />
+            ) : (
+              <section className="flex items-center justify-center rounded-2xl border border-dashed border-slate-800 bg-slate-900/30 p-8 text-center text-sm text-slate-500">
+                Submit a ticket and the agent's resolution appears here — classification, grounded reply,
+                decision, and the backend that produced it.
+              </section>
+            )}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="mx-auto max-w-3xl">
+          <KBManager />
+        </div>
+      )}
 
       <footer className="mt-8 text-center text-xs text-slate-600">
         Resolvr · classify → retrieve → decide → draft · replies grounded in the knowledge base

@@ -65,3 +65,62 @@ def test_validation_rejects_empty_body():
 
     with TestClient(app) as client:
         assert client.post("/api/tickets", json={"subject": "x", "body": ""}).status_code == 422
+
+
+def test_kb_create_update_delete_roundtrip():
+    from app.main import app
+
+    with TestClient(app) as client:
+        before = client.get("/api/health").json()["kb_indexed"]
+
+        # Create — id is derived from the title and the index grows by one.
+        created = client.post(
+            "/api/kb",
+            json={
+                "title": "Change your workspace timezone",
+                "category": "account",
+                "body": "Open Settings -> General -> Timezone and pick your region. New events use it immediately.",
+            },
+        )
+        assert created.status_code == 201
+        art = created.json()["article"]
+        assert art["id"] == "kb-change-your-workspace-timezone"
+        assert created.json()["kb_indexed"] == before + 1
+
+        # The new article is searchable end-to-end (grounds a resolved reply).
+        res = client.post(
+            "/api/resolve",
+            json={"subject": "Timezone", "body": "How do I change my workspace timezone?"},
+        ).json()
+        assert any(s["id"] == art["id"] for s in res["sources"])
+
+        # Duplicate id is rejected.
+        assert client.post(
+            "/api/kb",
+            json={"title": "Change your workspace timezone", "category": "account", "body": "dupe"},
+        ).status_code == 409
+
+        # Update changes content in place (id unchanged).
+        updated = client.put(
+            f"/api/kb/{art['id']}",
+            json={"title": "Set your workspace timezone", "category": "account", "body": "Updated body."},
+        )
+        assert updated.status_code == 200
+        assert updated.json()["article"]["title"] == "Set your workspace timezone"
+
+        # Delete removes it and shrinks the index back.
+        deleted = client.delete(f"/api/kb/{art['id']}")
+        assert deleted.status_code == 200
+        assert deleted.json()["kb_indexed"] == before
+        assert client.delete(f"/api/kb/{art['id']}").status_code == 404
+
+
+def test_kb_update_missing_returns_404():
+    from app.main import app
+
+    with TestClient(app) as client:
+        r = client.put(
+            "/api/kb/kb-does-not-exist",
+            json={"title": "x", "category": "account", "body": "y"},
+        )
+        assert r.status_code == 404

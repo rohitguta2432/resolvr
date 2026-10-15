@@ -4,6 +4,7 @@ The KB index and shared httpx client live on app.state (built at startup).
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import asdict
 from datetime import datetime, timezone
@@ -24,6 +25,18 @@ class TicketIn(BaseModel):
     subject: str = Field(default="", max_length=200)
     body: str = Field(min_length=1, max_length=4000)
     customer_tier: Literal["free", "pro", "enterprise"] = "pro"
+
+
+class KBArticleIn(BaseModel):
+    id: str | None = Field(default=None, max_length=80)
+    title: str = Field(min_length=1, max_length=200)
+    category: str = Field(min_length=1, max_length=40)
+    body: str = Field(min_length=1, max_length=8000)
+
+
+def _slugify(text: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:76] or "article"
+    return slug if slug.startswith("kb-") else f"kb-{slug}"
 
 
 def _resolution_to_dict(res: Resolution) -> dict:
@@ -151,19 +164,92 @@ async def kb(request: Request):
         conn.close()
 
 
+async def _embed_dirty_and_reindex(conn, request: Request) -> int:
+    """Embed any article missing a vector, then rebuild the live KB index.
+
+    Raises 503 if embeddings can't be computed (e.g. Ollama unreachable) so a
+    write never leaves the index stale or half-built.
+    """
+    from ..data import loader
+
+    client: httpx.AsyncClient = request.app.state.client
+    try:
+        embedded = await loader.ensure_embeddings(conn, client)
+        request.app.state.index = loader.build_index(conn)
+    except httpx.HTTPError as e:
+        raise HTTPException(503, f"Could not embed article — is Ollama reachable? ({e})")
+    except RuntimeError as e:  # build_index on an empty KB
+        request.app.state.index = None
+        raise HTTPException(409, str(e))
+    return embedded
+
+
+@router.post("/kb", status_code=201)
+async def kb_create(payload: KBArticleIn, request: Request):
+    article_id = _slugify(payload.id or payload.title)
+    conn = db.connect()
+    try:
+        if db.get_kb_article(conn, article_id):
+            raise HTTPException(409, f"A KB article with id '{article_id}' already exists.")
+        db.upsert_kb_article(conn, {
+            "id": article_id, "title": payload.title,
+            "category": payload.category, "body": payload.body,
+        })
+        await _embed_dirty_and_reindex(conn, request)
+        article = db.get_kb_article(conn, article_id)
+    finally:
+        conn.close()
+    return {"article": article, "kb_indexed": len(request.app.state.index)}
+
+
+@router.put("/kb/{article_id}")
+async def kb_update(article_id: str, payload: KBArticleIn, request: Request):
+    conn = db.connect()
+    try:
+        if not db.get_kb_article(conn, article_id):
+            raise HTTPException(404, "KB article not found")
+        db.upsert_kb_article(conn, {
+            "id": article_id, "title": payload.title,
+            "category": payload.category, "body": payload.body,
+        })
+        # Content changed → drop the stale vector so it gets re-embedded.
+        conn.execute("UPDATE kb_articles SET embedding = NULL WHERE id = ?", (article_id,))
+        conn.commit()
+        await _embed_dirty_and_reindex(conn, request)
+        article = db.get_kb_article(conn, article_id)
+    finally:
+        conn.close()
+    return {"article": article, "kb_indexed": len(request.app.state.index)}
+
+
+@router.delete("/kb/{article_id}")
+async def kb_delete(article_id: str, request: Request):
+    conn = db.connect()
+    try:
+        if not db.delete_kb_article(conn, article_id):
+            raise HTTPException(404, "KB article not found")
+        if db.kb_count(conn) == 0:
+            request.app.state.index = None
+            kb_indexed = 0
+        else:
+            await _embed_dirty_and_reindex(conn, request)
+            kb_indexed = len(request.app.state.index)
+    finally:
+        conn.close()
+    return {"deleted": article_id, "kb_indexed": kb_indexed}
+
+
 @router.post("/kb/reindex")
 async def kb_reindex(request: Request):
     from ..data import loader
 
-    client: httpx.AsyncClient = request.app.state.client
     conn = db.connect()
     try:
         # Clear existing vectors so every article is re-embedded.
         conn.execute("UPDATE kb_articles SET embedding = NULL")
         conn.commit()
         loader.load_kb(conn)
-        embedded = await loader.ensure_embeddings(conn, client)
-        request.app.state.index = loader.build_index(conn)
+        embedded = await _embed_dirty_and_reindex(conn, request)
     finally:
         conn.close()
     return {"reindexed": embedded, "kb_indexed": len(request.app.state.index)}
